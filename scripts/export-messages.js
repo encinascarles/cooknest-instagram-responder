@@ -43,6 +43,20 @@ for (const lang of m.LANGUAGES) {
   m.LEVEL2[lang].forEach((text, i) => p(`${i + 1}. ${text}`));
 }
 p();
+p("## Con el botón «Importar a CookNest» (IMPORT_BUTTON): niveles 1 y 2 cuando sabemos el enlace del reel");
+p();
+p("El texto va encima del botón, que abre cooknest.app/save?url=<reel> (abre la app e importa la receta). Nivel 1: vídeo y después este texto con el botón y los 3 botones de respuesta. Nivel 2: solo este texto con el botón.");
+for (const lang of m.LANGUAGES) {
+  p();
+  p(`### ${LANGUAGE_NAMES[lang]} (botón «${m.IMPORT_BUTTON_TITLES[lang]}»)`);
+  p();
+  p("Nivel 1:");
+  m.LEVEL1_IMPORT[lang].forEach((template, i) => p(`${i + 1}. ${template(m.GREETINGS[lang]("Marta"))}`));
+  p();
+  p("Nivel 2:");
+  m.LEVEL2_IMPORT[lang].forEach((text, i) => p(`${i + 1}. ${text}`));
+}
+p();
 p("## Nivel 3 y siguientes: silencio");
 p();
 p("No se envía nada a la persona. A Telegram, una vez por semana como máximo: «<Nombre> (@usuario) te ha enviado N reels esta semana, escríbele tú», con el enlace al perfil.");

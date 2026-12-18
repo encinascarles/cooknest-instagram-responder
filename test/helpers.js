@@ -28,13 +28,14 @@ const silentLogger = {
  * A responder wired to fakes: virtual time, in-memory store, recorded sends and
  * Telegram notifications. Nothing leaves the process.
  */
-async function makeHarness({ replyMode = "live", testUserIds = [], profiles = {}, failingProfiles = [], engine = {}, sendDelay = null, bridge = false, forward = null, debounceMs } = {}) {
+async function makeHarness({ replyMode = "live", testUserIds = [], profiles = {}, failingProfiles = [], engine = {}, sendDelay = null, bridge = false, forward = null, debounceMs, importButton, shareLinks = null } = {}) {
   await initLanguageDetector();
   const time = new VirtualTime(START);
   const store = new MemoryStore();
   const sent = [];
   const notifications = [];
   const decisions = [];
+  const shareLookups = [];
   const logger = Object.create(silentLogger);
   logger.lines = [];
   let mid = 0;
@@ -84,7 +85,14 @@ async function makeHarness({ replyMode = "live", testUserIds = [], profiles = {}
     clock: time,
     scheduler: time,
     detectLanguage,
-    config: { replyMode, testUserIds, botAccountId: BOT_ID, debounceMs, engine: { publicBaseUrl: "https://example.test", ...engine } },
+    config: { replyMode, testUserIds, botAccountId: BOT_ID, debounceMs, importButton, engine: { publicBaseUrl: "https://example.test", ...engine } },
+    // shareLinks: (mid) => link|null|throws, the Graph `shares` lookup; every call is recorded
+    links: {
+      shareLink: async (mid) => {
+        shareLookups.push(mid);
+        return shareLinks ? shareLinks(mid) : null;
+      },
+    },
     onDecision: (info) => decisions.push(info),
     forward: forward || (remyBridge ? (item) => remyBridge.enqueue(item) : null),
   });
@@ -103,6 +111,7 @@ async function makeHarness({ replyMode = "live", testUserIds = [], profiles = {}
     sent,
     notifications,
     decisions,
+    shareLookups,
     logger,
     responder,
     remyBridge,

@@ -23,6 +23,8 @@ const testUserIds = (process.env.TEST_USER_IDS || "")
   .filter(Boolean);
 const followerThreshold = Number.parseInt(process.env.CREATOR_FOLLOWER_THRESHOLD || "", 10);
 const publicBaseUrl = process.env.PUBLIC_BASE_URL || "https://carlotes.ganxo.net";
+// "Import to CookNest" button on the replies: off (default), test (TEST_USER_IDS only) or live
+const importButton = ["test", "live"].includes(process.env.IMPORT_BUTTON) ? process.env.IMPORT_BUTTON : "off";
 
 // Remy bridge (README "Remy bridge"): without the secret, no forwarding and no /internal/remy
 const remySecret = process.env.REMY_BRIDGE_SECRET || "";
@@ -44,6 +46,7 @@ const responder = new Responder({
   store: userDb,
   profiles: { get: (userId, now) => instagramAPI.getProfile(userId, userDb, now) },
   sender: { send: sendMessage },
+  links: { shareLink: (mid) => instagramAPI.getShareLink(mid) },
   notifier: {
     message: async (profile, text) => {
       if (process.env.NOTIFY_NON_REEL_MESSAGES !== "true") return;
@@ -59,6 +62,7 @@ const responder = new Responder({
     replyMode,
     testUserIds,
     botAccountId: process.env.INSTAGRAM_ACCOUNT_ID || "",
+    importButton,
     engine: {
       publicBaseUrl,
       creatorFollowerThreshold: Number.isFinite(followerThreshold) ? followerThreshold : 5000,
@@ -156,7 +160,7 @@ app.post("/webhook", (req, res) => {
 
 const port = process.env.PORT ? Number(process.env.PORT) : 3000;
 app.listen(port, async () => {
-  logger.log(`CookNest IG Responder listening on port ${port} (REPLY_MODE=${replyMode}, test users: ${testUserIds.length})`);
+  logger.log(`CookNest IG Responder listening on port ${port} (REPLY_MODE=${replyMode}, IMPORT_BUTTON=${importButton}, test users: ${testUserIds.length})`);
 
   try {
     await initLanguageDetector();

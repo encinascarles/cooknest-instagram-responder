@@ -103,6 +103,7 @@ DB_PATH=                              # opcional, por defecto users.db en la ra�
 | `REPLY_MODE` | `shadow` | `shadow`: el motor decide para todo el mundo y escribe `[shadow] would send <kind> to <id>` en el log, pero solo envía de verdad a `TEST_USER_IDS`. `live`: envía a todo el mundo. |
 | `TEST_USER_IDS` | vacío | Lista de IGSID separados por comas que reciben mensajes reales en modo `shadow`. |
 | `PUBLIC_BASE_URL` | `https://carlotes.ganxo.net` | URL pública de este contenedor. El vídeo tutorial se envía como `<PUBLIC_BASE_URL>/media/tutorial-instagram-<es|ca|en>.mp4`. |
+| `IMPORT_BUTTON` | `off` | Botón «Importar a CookNest» en las respuestas de nivel 1 y 2. `off`: no. `test`: solo a `TEST_USER_IDS`. `live`: a todo el mundo que recibe respuesta. Ver «Botón Importar a CookNest». |
 | `CREATOR_FOLLOWER_THRESHOLD` | `5000` | Con este número de seguidores o más, la persona se trata como creador/marca y no se le responde. |
 | `DB_PATH` | `users.db` en la raíz | Ruta de la base de datos SQLite. |
 
@@ -192,6 +193,8 @@ Mucha gente comparte un reel de receta con nuestro DM en vez de con la app (Comp
 - Tras 30 días sin reels, el siguiente vuelve al nivel 2.
 
 **Botones:** «Ya me sale» → una línea alegre. «No me sale CookNest» → dónde se esconde el icono + `https://cooknest.app/tutorial`, y aviso a Telegram. «No tengo la app» → qué hace CookNest + `https://cooknest.app`.
+
+**Botón «Importar a CookNest»** (`IMPORT_BUTTON`): cuando sabemos el enlace del reel, la respuesta de nivel 1 y 2 lleva un botón (button template de la Messaging API, `web_url`) a `https://cooknest.app/save?url=<enlace>` (codificado RFC 3986, como `saveLinkOf` de la web). Con la app instalada, ese enlace abre la app e importa la receta; sin app, la web la importa o lleva a instalarla. El enlace sale del texto (enlace pegado) o de `GET /<mid>?fields=shares` (Graph) para un reel compartido; si Instagram no lo da (pasa con ~1 de cada 3 compartidos, p. ej. de cuentas privadas), la respuesta es la de siempre, sin botón. Los textos con botón (`LEVEL1_IMPORT`, `LEVEL2_IMPORT`) dicen «por esta vez, toca el botón; la próxima, Compartir > CookNest». El botón nunca cambia una decisión (cuándo se responde y a qué nivel): `test/import-button.test.js` y el replay con `--import-button` lo comprueban. Solo se consulta Graph cuando el motor ya ha decidido responder y la persona recibe envíos reales.
 
 **Idiomas:** castellano, catalán e inglés, según el texto que la persona nos haya escrito (librería `eld`); castellano si no ha escrito nada.
 

@@ -11,6 +11,8 @@
 //               real outbox, to a fake in-memory Remy. Same as REPLAY_FORWARD=1.
 //   --decisions write every decision as one JSON line, to diff runs with and
 //               without --forward
+//   --import-button  replay with IMPORT_BUTTON=live: every shared reel gets a fake
+//               permalink (the log has no mids to ask Graph), pasted links their own
 
 const fs = require("fs");
 const path = require("path");
@@ -42,11 +44,12 @@ const OLD_REEL_REPLY_RE = /por aquí|Recuerda|Aviso|primera vez|otro reel/i;
 
 function parseArgs(argv) {
   const forwardEnv = process.env.REPLAY_FORWARD === "1" || process.env.REPLAY_FORWARD === "true";
-  const args = { log: null, out: null, usersDb: null, forward: forwardEnv, decisions: null };
+  const args = { log: null, out: null, usersDb: null, forward: forwardEnv, decisions: null, importButton: false };
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") args.out = argv[++i];
     else if (argv[i] === "--users-db") args.usersDb = argv[++i];
     else if (argv[i] === "--forward") args.forward = true;
+    else if (argv[i] === "--import-button") args.importButton = true;
     else if (argv[i] === "--decisions") args.decisions = argv[++i];
     else if (!args.log) args.log = argv[i];
   }
@@ -109,8 +112,8 @@ function fakeRemy(time) {
 
 // One decision as a line to compare runs (everything the bot decided and did)
 function decisionLine(d) {
-  const { type, kind, reason, lang, variant, notify, messages, update } = d.action;
-  return JSON.stringify({ at: new Date(d.at).toISOString(), userId: d.userId, stateMode: d.stateMode, event: d.event, action: { type, kind, reason, lang, variant, notify, messages, update }, sent: d.sent });
+  const { type, kind, reason, lang, variant, notify, messages, update, importUrl } = d.action;
+  return JSON.stringify({ at: new Date(d.at).toISOString(), userId: d.userId, stateMode: d.stateMode, event: d.event, action: { type, kind, reason, lang, variant, notify, messages, update, importUrl }, sent: d.sent });
 }
 
 /**
@@ -118,7 +121,7 @@ function decisionLine(d) {
  * @param {Array} events parseBotLog() output
  * @param {{names?: Map, forward?: boolean}} [options] forward: through the Remy outbox to a fake Remy
  */
-async function replayEvents(events, { names = new Map(), forward = false } = {}) {
+async function replayEvents(events, { names = new Map(), forward = false, importButton = false } = {}) {
   await initLanguageDetector();
 
   const time = new VirtualTime(events[0].at);
@@ -168,7 +171,8 @@ async function replayEvents(events, { names = new Map(), forward = false } = {})
     clock: time,
     scheduler: time,
     detectLanguage,
-    config: { replyMode: "live", botAccountId: BOT_ID, engine: { publicBaseUrl: "https://carlotes.ganxo.net" } },
+    config: { replyMode: "live", botAccountId: BOT_ID, importButton: importButton ? "live" : "off", engine: { publicBaseUrl: "https://carlotes.ganxo.net" } },
+    links: { shareLink: async (mid) => `https://www.instagram.com/reel/REPLAY${String(mid).replace(/\W/g, "")}/` },
     onDecision: (info) => decisions.push(info),
     forward: bridge ? (item) => bridge.enqueue(item) : null,
   });
@@ -201,7 +205,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const events = parseBotLog(fs.readFileSync(args.log, "utf8"));
   const names = await loadNames(args.usersDb);
-  const { decisions, sends, notifications, inbound, remy, outboxLeft } = await replayEvents(events, { names, forward: args.forward });
+  const { decisions, sends, notifications, inbound, remy, outboxLeft } = await replayEvents(events, { names, forward: args.forward, importButton: args.importButton });
 
   // ---- Numbers ----
   const oldAuto = events.filter((e) => e.type === "automatic");
@@ -388,6 +392,8 @@ async function main() {
   console.log(`Recipe decisions by rule: ${JSON.stringify(Object.fromEntries(reasonGroups))}`);
   console.log(`Reels by rule: ${JSON.stringify(Object.fromEntries(reasonReels))}, no longer recipes: ${notRecipeOldReplied.length}`);
   console.log(`Sends to the fake sender: ${sends.length}; Telegram (fake): ${JSON.stringify(Object.fromEntries(notifyCounts))}`);
+  const withButton = recipeReplies.filter((d) => d.action.messages.some((m) => m.button));
+  console.log(`Import button (${args.importButton ? "IMPORT_BUTTON=live" : "off"}): ${withButton.length} of ${recipeReplies.length} replies carry it`);
   if (remy) {
     const byOrigin = new Map();
     const byDecision = new Map();

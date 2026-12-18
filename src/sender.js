@@ -34,13 +34,25 @@ async function getInstagramToken() {
 
 const GRAPH_VERSION = "v20.0";
 
-// Converts an engine message ({text, quickReplies} or {video}) to the Instagram
-// Messaging API shape (Instagram API with Instagram Login).
+// Converts an engine message ({text, quickReplies, button} or {video}) to the Instagram
+// Messaging API shape (Instagram API with Instagram Login). A message with a button is a
+// button template (text + one web_url button).
 function toInstagramMessage(message) {
   if (message.video) {
     return { attachment: { type: "video", payload: { url: message.video } } };
   }
-  const payload = { text: message.text };
+  const payload = message.button
+    ? {
+        attachment: {
+          type: "template",
+          payload: {
+            template_type: "button",
+            text: message.text,
+            buttons: [{ type: "web_url", url: message.button.url, title: message.button.title }],
+          },
+        },
+      }
+    : { text: message.text };
   if (Array.isArray(message.quickReplies) && message.quickReplies.length > 0) {
     payload.quick_replies = message.quickReplies.map(({ title, payload: postback }) => ({
       content_type: "text",

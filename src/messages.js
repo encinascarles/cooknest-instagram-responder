@@ -75,6 +75,67 @@ const LEVEL2 = {
   ],
 };
 
+// "Import to CookNest" (IMPORT_BUTTON): the same replies when we know the link of the reel,
+// with a button that imports it. Same number of variants as LEVEL1/LEVEL2 (the rotation index is
+// shared). The button template text has no length problem (Instagram allows 640 characters).
+const IMPORT_BUTTON_TITLES = { es: "Importar a CookNest", ca: "Importa a CookNest", en: "Import to CookNest" };
+
+const LEVEL1_IMPORT = {
+  es: [
+    (hi) => `${hi} Por esta vez, toca el botón y la receta va directa a tu recetario 🐥 La próxima, desde el reel: Compartir y luego CookNest, como en el vídeo. ¿Te sale?`,
+    (hi) => `${hi} Esta receta ha llegado a nuestro chat y no a tu recetario, nos pasa a todos. Toca el botón y ya la tienes. Para la próxima, Compartir y luego CookNest, como en el vídeo. ¿Te sale?`,
+    (hi) => `${hi} Para esta receta, toca el botón y la tendrás en tu recetario 🐥 Las siguientes, compártelas desde el reel con la app CookNest, te lo enseño en el vídeo. ¿Te sale?`,
+    (hi) => `${hi} Qué buena pinta tiene esta receta. Toca el botón y se guarda en tu recetario; la próxima, desde el reel con Compartir y CookNest, como en el vídeo. ¿Te sale?`,
+  ],
+  ca: [
+    (hi) => `${hi} Per aquesta vegada, toca el botó i la recepta va directa al teu receptari 🐥 La propera, des del reel: Comparteix i després CookNest, com al vídeo. Et surt?`,
+    (hi) => `${hi} Aquesta recepta ha arribat al nostre xat i no al teu receptari, ens passa a tots. Toca el botó i ja la tens. La propera, Comparteix i després CookNest, com al vídeo. Et surt?`,
+    (hi) => `${hi} Per a aquesta recepta, toca el botó i la tindràs al teu receptari 🐥 Les següents, comparteix-les des del reel amb l'app CookNest, t'ho ensenyo al vídeo. Et surt?`,
+    (hi) => `${hi} Quina bona pinta té aquesta recepta. Toca el botó i es guarda al teu receptari; la propera, des del reel amb Comparteix i CookNest, com al vídeo. Et surt?`,
+  ],
+  en: [
+    (hi) => `${hi} Just this once, tap the button and the recipe goes straight to CookNest 🐥 Next time, from the reel: Share, then CookNest, as in the video. Does it work for you?`,
+    (hi) => `${hi} This recipe landed in our chat instead of your CookNest recipes, it happens to all of us. Tap the button and it's saved. Next time, Share, then CookNest, as in the video. Does it work?`,
+    (hi) => `${hi} For this recipe, tap the button and it will be in CookNest 🐥 Share the next ones from the reel to the CookNest app, the video shows how. Does it work for you?`,
+    (hi) => `${hi} This recipe looks great. Tap the button and it's saved to CookNest; next time, from the reel with Share and CookNest, as in the video. Does it work for you?`,
+  ],
+};
+
+const LEVEL2_IMPORT = {
+  es: [
+    "Por esta vez, toca el botón y ya la tienes en tu recetario. La próxima, Compartir en el reel y elige CookNest 🐥",
+    "¡Buena elección! Toca el botón y se guarda en tu recetario; la próxima, compártela con CookNest desde el reel.",
+    "Esta también la tienes a un toque: pulsa el botón. Y si la compartes con CookNest desde el reel, va directa a tu recetario.",
+    "Toca el botón y la guardas en tu recetario 🐥 Si no ves CookNest al compartir, desliza la fila de apps hasta «Más» y actívala.",
+  ],
+  ca: [
+    "Per aquesta vegada, toca el botó i ja la tens al teu receptari. La propera, Comparteix al reel i tria CookNest 🐥",
+    "Bona tria! Toca el botó i es guarda al teu receptari; la propera, comparteix-la amb CookNest des del reel.",
+    "Aquesta també la tens a un toc: prem el botó. I si la comparteixes amb CookNest des del reel, va directa al teu receptari.",
+    "Toca el botó i la guardes al teu receptari 🐥 Si no veus CookNest en compartir, llisca la fila d'apps fins a «Més» i activa-la.",
+  ],
+  en: [
+    "Just this once, tap the button and it's in CookNest. Next time, tap Share on the reel and pick CookNest 🐥",
+    "Great pick! Tap the button and it's saved to CookNest; next time, share it to CookNest from the reel.",
+    "This one is one tap away too: press the button. And if you share it to CookNest from the reel, it goes straight in.",
+    "Tap the button to save it to CookNest 🐥 If CookNest doesn't show up when sharing, scroll the app row to \"More\" and turn it on.",
+  ],
+};
+
+// cooknest.app/save?url=<recipe link>: the apps open it (universal link / App Link) and import the
+// link; without the app, the web page does (monorepo apps/web/lib/saveLink.ts, saveLinkOf).
+const SAVE_LINK_BASE = "https://cooknest.app/save";
+
+// RFC 3986, as the apps and the web encode it: everything but the unreserved characters
+function encodeSaveParam(value) {
+  return encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+}
+
+/** The save link that imports `url` into CookNest. */
+function importLinkOf(url) {
+  return `${SAVE_LINK_BASE}?url=${encodeSaveParam(url)}`;
+}
+
 // Answers to the quick replies
 const ANSWERS = {
   WORKS: {
@@ -153,15 +214,23 @@ function quickReplies(lang) {
   }));
 }
 
+function importButton(lang, importUrl) {
+  return { title: IMPORT_BUTTON_TITLES[lang], url: importUrl };
+}
+
 /**
  * Builds the Instagram messages for one reply, in sending order.
  * @param {string} kind level1 | level2 | WORKS | NO_ICON | NO_APP
- * @param {{lang?: string, variant?: number, firstName?: string|null, publicBaseUrl?: string}} options
- * @returns {Array<{text?: string, quickReplies?: Array<{title:string,payload:string}>, video?: string}>}
+ * @param {{lang?: string, variant?: number, firstName?: string|null, publicBaseUrl?: string,
+ *   importUrl?: string|null}} options importUrl: the save link of the reel; level 1 and 2 then
+ *   say "tap the button" and carry an "Import to CookNest" button to it
+ * @returns {Array<{text?: string, quickReplies?: Array<{title:string,payload:string}>, video?: string,
+ *   button?: {title: string, url: string}}>}
  */
-function buildMessages(kind, { lang, variant = 0, firstName = null, publicBaseUrl = "" } = {}) {
+function buildMessages(kind, { lang, variant = 0, firstName = null, publicBaseUrl = "", importUrl = null } = {}) {
   const language = normalizeLanguage(lang);
-  const variants = getVariants(kind, language);
+  const withButton = Boolean(importUrl) && (kind === "level1" || kind === "level2");
+  const variants = withButton ? (kind === "level1" ? LEVEL1_IMPORT : LEVEL2_IMPORT)[language] : getVariants(kind, language);
   const template = variants[variant % variants.length];
 
   if (kind === "level1") {
@@ -169,9 +238,12 @@ function buildMessages(kind, { lang, variant = 0, firstName = null, publicBaseUr
     if (publicBaseUrl) {
       messages.push({ video: publicBaseUrl.replace(/\/+$/, "") + TUTORIAL_VIDEO_PATHS[language] });
     }
-    messages.push({ text: template(GREETINGS[language](firstName)), quickReplies: quickReplies(language) });
+    const message = { text: template(GREETINGS[language](firstName)), quickReplies: quickReplies(language) };
+    if (withButton) message.button = importButton(language, importUrl);
+    messages.push(message);
     return messages;
   }
+  if (withButton) return [{ text: template, button: importButton(language, importUrl) }];
   return [{ text: template }];
 }
 
@@ -197,8 +269,13 @@ module.exports = {
   GREETINGS,
   LEVEL1,
   LEVEL2,
+  LEVEL1_IMPORT,
+  LEVEL2_IMPORT,
+  IMPORT_BUTTON_TITLES,
+  SAVE_LINK_BASE,
   ANSWERS,
   buildMessages,
+  importLinkOf,
   quickReplies,
   parseQuickReplyPayload,
   variantCount,

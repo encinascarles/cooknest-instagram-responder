@@ -120,6 +120,23 @@ class InstagramAPI {
     }
   }
 
+  /**
+   * The permalink Instagram keeps of a reel/post someone shared with us (`shares` of the message),
+   * e.g. https://www.instagram.com/reel/<code>/. Null when the message has none (some shares,
+   * e.g. from private accounts, come without it). Throws on API errors.
+   * @param {string} mid message id from the webhook
+   */
+  async getShareLink(mid) {
+    const accessToken = await this.getAccessToken({ notify: false });
+    const response = await this.http.get(`${GRAPH_BASE}/${encodeURIComponent(mid)}`, {
+      params: { fields: "shares", access_token: accessToken },
+      timeout: 5000,
+    });
+    const shares = response.data?.shares?.data;
+    const link = Array.isArray(shares) ? shares.map((share) => share && share.link).find(Boolean) : null;
+    return typeof link === "string" ? link : null;
+  }
+
   // --- Remy bridge. These never notify Telegram: Remy shows the error itself. ---
 
   /**

@@ -3,10 +3,14 @@
 // injected, so the server, the tests and the log replay run this same code.
 
 const { decide, classifyEcho } = require("./engine");
-const { classifyMessage } = require("./detect");
+const { classifyMessage, recipeLinkOf } = require("./detect");
+const { importLinkOf } = require("./messages");
 const { toRemyProfile } = require("./remy-bridge");
 
 const DEFAULT_DEBOUNCE_MS = 0; // answer at once; later reels are caught by the burst/cooldown rules
+
+// "Import to CookNest" button (IMPORT_BUTTON): off, only TEST_USER_IDS, or everyone
+const IMPORT_BUTTON_MODES = ["off", "test", "live"];
 
 // Fields that are facts about the person, kept even when nothing was sent
 const OBSERVED_FIELDS = ["lastRecipeAt", "lastFreeTextAt", "lang"];
@@ -22,13 +26,16 @@ class Responder {
    * @param {{now: () => number}} [deps.clock]
    * @param {{setTimeout: (fn: Function, ms: number) => any}} [deps.scheduler]
    * @param {(text: string) => string|null} [deps.detectLanguage]
-   * @param {object} [deps.config] replyMode, testUserIds, botAccountId, debounceMs, engine
+   * @param {{shareLink: (mid: string) => Promise<string|null>}} [deps.links] permalink of a
+   *   shared reel/post (Graph `shares`), for the "Import to CookNest" button
+   * @param {object} [deps.config] replyMode, testUserIds, botAccountId, debounceMs, engine,
+   *   importButton ("off" | "test" | "live")
    * @param {(info: object) => void} [deps.onDecision] called after every decision (replay, tests)
    * @param {(item: object|Promise<object>) => void} [deps.forward] gets every webhook event for
    *   Remy ({account, event, origin, bot, profile}, see README "Remy bridge"). Never awaited:
    *   the bot does not wait on it, and an error in it never reaches the bot.
    */
-  constructor({ store, profiles, sender, notifier, logger, clock, scheduler, detectLanguage, config = {}, onDecision, forward }) {
+  constructor({ store, profiles, sender, notifier, logger, clock, scheduler, detectLanguage, config = {}, onDecision, forward, links }) {
     this.store = store;
     this.profiles = profiles;
     this.sender = sender;
@@ -39,16 +46,25 @@ class Responder {
     this.detectLanguage = detectLanguage || (() => null);
     this.onDecision = onDecision || null;
     this.forward = forward || null;
+    this.links = links || null;
 
     this.replyMode = config.replyMode === "live" ? "live" : "shadow";
     this.testUserIds = new Set(config.testUserIds || []);
     this.botAccountId = config.botAccountId || "";
     this.debounceMs = config.debounceMs ?? DEFAULT_DEBOUNCE_MS;
     this.engineConfig = config.engine || {};
+    this.importButton = IMPORT_BUTTON_MODES.includes(config.importButton) ? config.importButton : "off";
 
     this.queues = new Map(); // userId -> promise chain (one event at a time per user)
     this.pendingRecipes = new Map(); // userId -> reels waiting for the debounce timer
     this.inflight = new Map(); // userId -> Set of send promises (echo may arrive before the API answers)
+  }
+
+  // Whether a reply to this person carries the "Import to CookNest" button (only real sends)
+  importButtonFor(userId) {
+    if (this.stateModeFor(userId) !== "live") return false;
+    if (this.importButton === "live") return true;
+    return this.importButton === "test" && this.testUserIds.has(userId);
   }
 
   // "live" state for real sends; "shadow" keeps shadow decisions apart
@@ -137,7 +153,14 @@ class Responder {
 
       if (classified.kind === "recipe") {
         await this.store.recordRecipe(userId, now);
-        this.addPendingRecipe(userId, { at: now, source: classified.source, lang, text: message.text || "", inbound });
+        this.addPendingRecipe(userId, {
+          at: now,
+          source: classified.source,
+          lang,
+          text: message.text || "",
+          inbound,
+          reel: { mid: message.mid || null, source: classified.source, link: recipeLinkOf(message.text) },
+        });
         return;
       }
 
@@ -164,6 +187,7 @@ class Responder {
       if (item.source === "share") pending.source = "share";
       pending.lang = pending.lang || item.lang;
       pending.inbound.push(item.inbound);
+      pending.reels.push(item.reel);
       return;
     }
     this.pendingRecipes.set(userId, {
@@ -174,6 +198,7 @@ class Responder {
       lang: item.lang,
       text: item.text,
       inbound: [item.inbound],
+      reels: [item.reel],
     });
     this.scheduler.setTimeout(() => this.queue(userId, () => this.flushRecipes(userId)), this.debounceMs);
   }
@@ -198,7 +223,12 @@ class Responder {
         count: pending.count,
         lang: pending.lang,
       };
-      const action = decide(state, event, now, this.engineConfig);
+      let action = decide(state, event, now, this.engineConfig);
+      if (action.type === "reply" && this.importButtonFor(userId)) {
+        // Same decision, with the button: only the texts change
+        const link = await this.importLinkFor(userId, pending.reels);
+        if (link) action = decide(state, { ...event, importUrl: importLinkOf(link) }, now, this.engineConfig);
+      }
       const text = pending.text || (pending.count > 1 ? `[${pending.count} reels]` : "[reel]");
       await this.execute(userId, action, { event, text, now, profile, profileStatus: status, inbound: pending.inbound });
     } catch (error) {
@@ -206,6 +236,34 @@ class Responder {
       this.forwardInbound(userId, pending.inbound, { error });
       throw error;
     }
+  }
+
+  /**
+   * The link to import for a group of reels: the first pasted recipe link, else the permalink
+   * Instagram keeps of a shared reel/post. Null when there is none (some shares have none, e.g.
+   * from private accounts): the reply then goes without the button.
+   */
+  async importLinkFor(userId, reels = []) {
+    for (const reel of reels) {
+      if (reel && reel.link) {
+        this.logger.log(`Import button for ${userId}: ${reel.link}`);
+        return reel.link;
+      }
+    }
+    for (const reel of reels) {
+      if (!reel || reel.source !== "share" || !reel.mid || !this.links) continue;
+      try {
+        const link = instagramLinkOf(await this.links.shareLink(reel.mid));
+        if (link) {
+          this.logger.log(`Import button for ${userId}: ${link}`);
+          return link;
+        }
+      } catch (error) {
+        this.logger.error(`Failed to read the shared link of ${reel.mid} for ${userId}`, error);
+      }
+    }
+    this.logger.log(`Import button for ${userId}: no link, reply without the button`);
+    return null;
   }
 
   async execute(userId, action, { event, text, now, profile = null, profileStatus = null, inbound = [] }) {
@@ -399,6 +457,19 @@ class Responder {
   }
 }
 
+// An https instagram.com link (what Graph returns in `shares`), or null
+function instagramLinkOf(raw) {
+  if (typeof raw !== "string") return null;
+  try {
+    const url = new URL(raw.trim());
+    const host = url.hostname.toLowerCase().replace(/^(www|m)\./, "");
+    if (url.protocol !== "https:" || host !== "instagram.com" || url.pathname.length < 2) return null;
+    return url.toString();
+  } catch (_e) {
+    return null;
+  }
+}
+
 // What Remy learns about the bot's decision
 function botSummary(eventType, action) {
   return {
@@ -414,4 +485,4 @@ function errorReason(error) {
   return Array.from(text).slice(0, 200).join("");
 }
 
-module.exports = { Responder, DEFAULT_DEBOUNCE_MS };
+module.exports = { Responder, DEFAULT_DEBOUNCE_MS, IMPORT_BUTTON_MODES };

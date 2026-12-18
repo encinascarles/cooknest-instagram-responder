@@ -166,7 +166,8 @@ function decideRecipe(state, event, now, config) {
       reason: null,
       lang,
       variant,
-      messages: buildMessages("level1", { lang, variant, firstName, publicBaseUrl: config.publicBaseUrl }),
+      messages: buildMessages("level1", { lang, variant, firstName, publicBaseUrl: config.publicBaseUrl, importUrl: event.importUrl }),
+      importUrl: event.importUrl || null,
       notify: null,
       update: { ...update, level: 1, level1SentAt: now, lastReplyAt: now, lastLevel1Variant: variant },
     };
@@ -179,7 +180,8 @@ function decideRecipe(state, event, now, config) {
     reason: null,
     lang,
     variant,
-    messages: buildMessages("level2", { lang, variant }),
+    messages: buildMessages("level2", { lang, variant, importUrl: event.importUrl }),
+    importUrl: event.importUrl || null,
     notify: null,
     update: { ...update, level: 2, lastReplyAt: now, lastLevel2Variant: variant },
   };
@@ -217,7 +219,8 @@ function decideQuickReply(state, event, now, config) {
  *   isBusinessFollowUser, isVerifiedUser}, profileStatus ("ok"|"failed"|"unknown"),
  *   level, level1SentAt, lastReplyAt, lastRecipeAt, lastLevel1Variant, lastLevel2Variant,
  *   lastEscalationNotifyAt, recipesLast7Days. Times are epoch milliseconds.
- * @param {object} event {type: "recipe", source: "share"|"link", at, lastAt?, count?, lang?}
+ * @param {object} event {type: "recipe", source: "share"|"link", at, lastAt?, count?, lang?, importUrl?}
+ *   (importUrl: the save link of the reel; a reply then carries the "Import to CookNest" button)
  *   | {type: "quick_reply", payload, at} | {type: "text", text, lang?, at} | {type: "other", at}
  * @param {number} now epoch milliseconds
  * @param {object} [config] overrides of DEFAULT_CONFIG

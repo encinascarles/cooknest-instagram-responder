@@ -88,6 +88,21 @@ function recipeLinkPlatform(raw) {
   return null;
 }
 
+/**
+ * The first recipe link of a text (Instagram reel/post, TikTok video, YouTube Short) as an
+ * absolute https URL, or null. What the "Import to CookNest" button imports for a pasted link.
+ */
+function recipeLinkOf(text) {
+  for (const raw of extractUrls(text)) {
+    if (!recipeLinkPlatform(raw)) continue;
+    const url = parseUrl(raw);
+    if (!url) continue;
+    url.protocol = "https:";
+    return url.toString();
+  }
+  return null;
+}
+
 function isMediaShareAttachment(attachment, message) {
   const type = attachment?.type || "";
   if (SHARE_ATTACHMENT_TYPES.includes(type)) return true;
@@ -142,6 +157,7 @@ function classifyMessage(message) {
 
 module.exports = {
   classifyMessage,
+  recipeLinkOf,
   recipeLinkPlatform,
   extractUrls,
   textWithoutUrls,
